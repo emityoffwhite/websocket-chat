@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Go WebSocket Chat</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; background: #0f172a; color: #e2e8f0; }
+  h1 { font-size: 1.3rem; }
+  #setup { display: flex; gap: 8px; margin-bottom: 16px; }
+  input { padding: 8px; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; }
+  button { padding: 8px 16px; border-radius: 6px; border: none; background: #3b82f6; color: white; cursor: pointer; }
+  button:disabled { background: #475569; cursor: not-allowed; }
+  #log { height: 360px; overflow-y: auto; border: 1px solid #334155; border-radius: 8px; padding: 12px; margin-bottom: 12px; background: #1e293b; }
+  .msg { margin-bottom: 6px; }
+  .msg .user { font-weight: 600; color: #60a5fa; }
+  .msg.system { color: #94a3b8; font-style: italic; }
+  #composer { display: flex; gap: 8px; }
+  #composer input { flex: 1; }
+</style>
+</head>
+<body>
+  <h1>Go WebSocket Chat</h1>
+
+  <div id="setup">
+    <input id="room" placeholder="комната" value="general">
+    <input id="username" placeholder="имя">
+    <button id="connectBtn">Войти</button>
+  </div>
+
+  <div id="log"></div>
+
+  <div id="composer">
+    <input id="text" placeholder="Сообщение..." disabled>
+    <button id="sendBtn" disabled>Отправить</button>
+  </div>
+
+<script>
+let ws = null;
+
+const log = document.getElementById('log');
+const connectBtn = document.getElementById('connectBtn');
+const sendBtn = document.getElementById('sendBtn');
+const textInput = document.getElementById('text');
+
+function appendMessage(msg) {
+  const div = document.createElement('div');
+  div.className = 'msg' + (msg.type !== 'message' ? ' system' : '');
+  if (msg.type === 'message') {
+    div.innerHTML = `<span class="user">${escapeHtml(msg.username)}:</span> ${escapeHtml(msg.text)}`;
+  } else {
+    div.textContent = msg.text;
+  }
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+connectBtn.addEventListener('click', () => {
+  const room = document.getElementById('room').value.trim();
+  const username = document.getElementById('username').value.trim();
+  if (!room || !username) {
+    alert('Укажите комнату и имя');
+    return;
+  }
+
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws?room=${encodeURIComponent(room)}&username=${encodeURIComponent(username)}`);
+
+  ws.onopen = () => {
+    connectBtn.disabled = true;
+    textInput.disabled = false;
+    sendBtn.disabled = false;
+    log.innerHTML = '';
+  };
+
+  ws.onmessage = (event) => {
+    appendMessage(JSON.parse(event.data));
+  };
+
+  ws.onclose = () => {
+    connectBtn.disabled = false;
+    textInput.disabled = true;
+    sendBtn.disabled = true;
+  };
+});
+
+function send() {
+  const text = textInput.value.trim();
+  if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ text }));
+  textInput.value = '';
+}
+
+sendBtn.addEventListener('click', send);
+textInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') send();
+});
+</script>
+</body>
+</html>
