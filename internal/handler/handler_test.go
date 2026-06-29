@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -68,7 +69,9 @@ type incomingMessage struct {
 func readMessage(t *testing.T, conn *websocket.Conn) incomingMessage {
 	t.Helper()
 
-	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatalf("set read deadline: %v", err)
+	}
 	var msg incomingMessage
 	if err := conn.ReadJSON(&msg); err != nil {
 		t.Fatalf("read message: %v", err)
@@ -118,7 +121,9 @@ func TestChat_ClientDoesNotReceiveOwnJoinNotification(t *testing.T) {
 	joinCount := 0
 	sawChatMessage := false
 	for i := 0; i < 5; i++ {
-		charlie.SetReadDeadline(time.Now().Add(time.Second))
+		if err := charlie.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+			t.Fatalf("set read deadline: %v", err)
+		}
 		var msg incomingMessage
 		if err := charlie.ReadJSON(&msg); err != nil {
 			break
@@ -156,7 +161,9 @@ func TestChat_HistoryDeliveredOnJoin(t *testing.T) {
 
 	count := 0
 	for i := 0; i < 5; i++ {
-		bob.SetReadDeadline(time.Now().Add(time.Second))
+		if err := bob.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+			t.Fatalf("set read deadline: %v", err)
+		}
 		var msg incomingMessage
 		if err := bob.ReadJSON(&msg); err != nil {
 			break
@@ -215,15 +222,21 @@ func TestChat_RoomsEndpointReflectsActiveRooms(t *testing.T) {
 	_ = connectClient(t, baseURL, "room-a", "alice")
 	time.Sleep(50 * time.Millisecond)
 
-	resp, err := httpGet(t, httpBaseURL+"/api/v1/rooms")
+	resp, err := http.Get(httpBaseURL + "/api/v1/rooms")
 	if err != nil {
 		t.Fatalf("GET /api/v1/rooms: %v", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read response body: %v", err)
 	}
 
 	var result struct {
 		Rooms []string `json:"rooms"`
 	}
-	if err := json.Unmarshal(resp, &result); err != nil {
+	if err := json.Unmarshal(body, &result); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
 
@@ -242,7 +255,7 @@ func TestChat_MissingQueryParams(t *testing.T) {
 	baseURL := testServer(t)
 	httpBaseURL := "http" + strings.TrimPrefix(baseURL, "ws")
 
-	resp, err := httpGetRaw(httpBaseURL + "/ws")
+	resp, err := http.Get(httpBaseURL + "/ws")
 	if err != nil {
 		t.Fatalf("GET /ws without params: %v", err)
 	}
