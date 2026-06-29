@@ -45,10 +45,12 @@ func connectClient(t *testing.T, baseURL, room, username string) *websocket.Conn
 	q.Set("username", username)
 	u.RawQuery = q.Encode()
 
-	conn, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
+	conn, resp, err := websocket.DefaultDialer.Dial(u.String(), nil)
 	if err != nil {
 		t.Fatalf("dial websocket: %v", err)
 	}
+	defer resp.Body.Close()
+
 	t.Cleanup(func() {
 		if err := conn.Close(); err != nil {
 			t.Logf("connection close: %v", err)
@@ -193,10 +195,11 @@ func TestChat_LeaveNotification(t *testing.T) {
 	q.Set("username", "bob")
 	bobURL.RawQuery = q.Encode()
 
-	bobConn, _, err := websocket.DefaultDialer.Dial(bobURL.String(), nil)
+	bobConn, bobResp, err := websocket.DefaultDialer.Dial(bobURL.String(), nil)
 	if err != nil {
 		t.Fatalf("dial bob: %v", err)
 	}
+	defer bobResp.Body.Close()
 
 	// alice получает join bob
 	joinMsg := readMessage(t, alice)
